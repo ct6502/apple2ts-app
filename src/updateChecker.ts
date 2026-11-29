@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron"
+import { app, BrowserWindow, shell } from "electron"
 import { autoUpdater, CancellationToken } from "electron-updater"
 import Store from "electron-store"
 import { debug } from "./debug"
@@ -12,6 +12,10 @@ autoUpdater.autoInstallOnAppQuit = false
 // Test mode: `npm start -- -- --fake-old-version` pretends to be v0.0.1 so the update dialog appears in dev
 const fakeVersion = "0.0.1"
 export const fakeOldVersion = process.argv.includes("--fake-old-version")
+
+const DOWNLOAD_SITE_URL = "https://ct6502.org/apple2ts/"
+const DOWNLOAD_SITE_LABEL = "Visit the download site"
+
 if (fakeOldVersion) {
   // Typings mark currentVersion read-only, but the runtime has a setter
   const mutableUpdater = autoUpdater as unknown as { currentVersion: string }
@@ -30,6 +34,7 @@ interface DialogButton {
 interface DialogState {
   message: string
   detail?: string
+  link?: string
   progress?: number
   buttons: DialogButton[]
 }
@@ -50,6 +55,10 @@ h3{margin:0 0 8px;font-size:16px}
 progress{width:100%;height:14px}
 #pct{margin-top:6px;font-size:12px;opacity:.7}
 #buttons{position:absolute;right:24px;bottom:20px;display:flex;gap:8px}
+#footer{position:absolute;left:24px;bottom:22px}
+#footer a{font-size:13px;color:#0067c0;text-decoration:none;cursor:pointer}
+#footer a:hover{text-decoration:underline}
+@media(prefers-color-scheme:dark){#footer a{color:#4da3ff}}
 button{font:13px system-ui,sans-serif;padding:4px 16px;min-width:72px;cursor:default;color:inherit;background:#fff;border:1px solid rgba(0,0,0,.22);border-radius:4px;box-shadow:0 1px 1px rgba(0,0,0,.08)}
 button:active{filter:brightness(.92)}
 button.primary{background:#0067c0;border-color:#0067c0;color:#fff}
@@ -62,6 +71,7 @@ body.mac button.primary{background:#007aff;border-color:#007aff}
 <div id="detail"></div>
 <progress id="bar" max="100" value="0" hidden></progress>
 <div id="pct"></div>
+<div id="footer"><a id="site" href="#" hidden></a></div>
 <div id="buttons"></div>
 <script>
 if(navigator.userAgent.indexOf("Mac")>=0)document.body.className="mac";
@@ -72,6 +82,12 @@ function render(s){
   bar.hidden=s.progress===undefined;
   bar.value=s.progress||0;
   document.getElementById("pct").textContent=s.progress!==undefined&&s.progress<100?Math.round(s.progress)+"%":"";
+  var site=document.getElementById("site");
+  site.hidden=!s.link;
+  if(s.link){
+    site.textContent=s.link;
+    site.onclick=function(e){e.preventDefault();location.href="app-update://visit-site"};
+  }
   var b=document.getElementById("buttons");
   b.textContent="";
   s.buttons.forEach(function(x,i){
@@ -180,6 +196,9 @@ function handleAction(action: string): void {
       closeDialog()
       setImmediate(() => autoUpdater.quitAndInstall(false, true))
       break
+    case "visit-site":
+      void shell.openExternal(DOWNLOAD_SITE_URL)
+      break
     default:
       closeDialog()
   }
@@ -212,6 +231,7 @@ autoUpdater.on("update-available", info => {
   showDialog({
     message: "A new version of Apple2TS is available.",
     detail: `You are running version ${runningVersion()}. Version ${info.version} is available.`,
+    link: DOWNLOAD_SITE_LABEL,
     buttons: [
       { label: "Install Update", action: "download" },
       { label: "Later", action: "later" }
@@ -225,19 +245,19 @@ autoUpdater.on("update-available", info => {
 export async function checkForUpdates(showNoUpdateDialog = false): Promise<void> {
   manualUpdateCheck = showNoUpdateDialog
 
-  if (!app.isPackaged && !fakeOldVersion) {
-    if (showNoUpdateDialog) {
-      showMessage("Update checks are available in packaged builds only.")
-    }
-    return
-  }
-
   try {
     debug.log(`Checking for updates from version ${runningVersion()}`)
     const result = await autoUpdater.checkForUpdates()
 
     if (!result?.isUpdateAvailable && showNoUpdateDialog) {
-      showMessage("You are running the latest version.", `Current version: ${runningVersion()}`)
+      showDialog({
+        message: "You are running the latest version.",
+        detail: `Current version: ${runningVersion()}`,
+        link: DOWNLOAD_SITE_LABEL,
+        buttons: [
+          { label: "OK", action: "close" }
+        ]
+      })
     }
   } catch (error) {
     debug.error("Error checking for updates:", error)

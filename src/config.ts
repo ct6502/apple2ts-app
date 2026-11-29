@@ -117,8 +117,8 @@ export function loadConfig(): Apple2TSConfig {
 /**
  * Get the path to assets based on config
  */
-export function getAssetPath(config: Apple2TSConfig, assetName: string): string {
-  if (config.path) {
+export function getAssetPath(config: Apple2TSConfig | undefined, assetName: string): string {
+  if (config?.path) {
     return path.join(config.path, assetName)
   }
   return app.isPackaged 
